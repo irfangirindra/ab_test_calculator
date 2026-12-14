@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A/B Test Calculator</title>
+<link rel="stylesheet" href="css/styles.css?v=20261214-csv-guide">
+</head>
+<body>
+
+<!-- 44px true-black bar: the only place pure black appears. -->
+<nav class="global-nav">
+  <div class="gnav-inner">
+    <span class="gnav-brand">AB Calculator</span>
+    <div class="gnav-links">
+      <a href="#config">Config</a>
+      <a href="#overall">Results</a>
+      <a href="#overtime">Over time</a>
+      <a href="#segments">Segments</a>
+    </div>
+    <span class="gnav-spacer"></span>
+    <button type="button" class="btn-dark-utility" id="nav-open">Open CSV</button>
+  </div>
+</nav>
+
+<!-- Frosted sub-nav with the persistent right-aligned primary CTA. -->
+<div class="sub-nav">
+  <div class="subnav-inner">
+    <span class="subnav-title">Experiment results</span>
+    <span class="subnav-meta" id="subnav-meta"></span>
+    <span class="subnav-spacer"></span>
+    <div class="subnav-actions">
+      <a class="subnav-link" href="#config" id="subnav-config" hidden>Configure</a>
+      <button type="button" class="btn-pill compact" id="nav-run" disabled>Run analysis</button>
+    </div>
+  </div>
+</div>
+
+<main>
+
+  <!-- hero tile -->
+  <section class="tile tile-white hero">
+    <div class="wrap">
+      <h1 class="t-hero">A/B Test Calculator</h1>
+      <p class="t-lead">Upload a CSV with a unit ID, a variant, and at least one metric.</p>
+
+      <div class="dropzone" id="dropzone" tabindex="0" role="button"
+           aria-label="Choose or drop a CSV file">
+        <p class="t-tagline dz-title">Drop your experiment CSV</p>
+        <p class="t-body dz-sub">or click to choose a file</p>
+        <p class="dz-file" id="dz-file"></p>
+      </div>
+
+      <div class="csv-guide t-caption">
+        <p>Use <code>1</code> for converted and <code>0</code> for no conversion in binary metrics.
+          Add a date column for results over time.</p>
+        <details class="inline-help">
+          <summary>View CSV example</summary>
+          <pre><code>date,unit,variant,converted
+2026-06-08,101,control,0
+2026-06-09,101,control,1
+2026-06-09,102,treatment,1</code></pre>
+        </details>
+      </div>
+      <p class="t-caption hero-note">Your CSV stays in your browser.</p>
+      <input type="file" id="file-input" accept=".csv,.tsv,text/csv" class="sr-only">
+    </div>
+  </section>
+
+  <!-- configurator tile -->
+  <section class="tile tile-parchment" id="config" hidden>
+    <div class="wrap">
+      <div class="tile-head">
+        <h2 class="t-display-lg">Analysis settings</h2>
+      </div>
+
+      <form id="cfg-form">
+        <div class="cfg-grid">
+
+          <div class="ucard">
+            <p class="t-body-strong ucard-title">Data columns</p>
+
+            <div class="field">
+              <label for="cfg-unit">Unit column</label>
+              <select id="cfg-unit"></select>
+            </div>
+
+            <div class="field">
+              <label for="cfg-variant">Variant column</label>
+              <select id="cfg-variant"></select>
+            </div>
+
+            <div class="field">
+              <label for="cfg-control">Control variant</label>
+              <select id="cfg-control"></select>
+            </div>
+
+            <div class="field">
+              <label for="cfg-date">Date column (optional)</label>
+              <select id="cfg-date"></select>
+              <details class="inline-help t-caption">
+                <summary>Date column help</summary>
+                <p>Dates enable cumulative charts and identify each unit’s earliest segment value.</p>
+              </details>
+            </div>
+          </div>
+
+          <div class="ucard">
+            <p class="t-body-strong ucard-title">Metrics</p>
+            <details class="inline-help t-caption">
+              <summary>Metric types and roles</summary>
+              <p>Binary metrics count each unit that converts at least once. Continuous metrics sum all values per unit.</p>
+              <p>Mark your decision metrics as success or guardrail. Metrics start as monitoring and are informational.</p>
+            </details>
+            <div class="opt-list scroll" id="cfg-metrics"></div>
+          </div>
+
+          <div class="ucard">
+            <p class="t-body-strong ucard-title">Segments</p>
+            <div class="opt-list scroll" id="cfg-segments"></div>
+          </div>
+
+          <div class="ucard">
+            <p class="t-body-strong ucard-title">Statistics</p>
+
+            <div class="field field-pair">
+              <div>
+                <label for="cfg-alpha">Alpha</label>
+                <input type="number" id="cfg-alpha" value="0.05" min="0.0001" max="0.5" step="any">
+              </div>
+              <div>
+                <label for="cfg-smalln">Dim segments below N</label>
+                <input type="number" id="cfg-smalln" value="100" min="0" step="10">
+              </div>
+            </div>
+
+            <div class="field">
+              <label>Expected traffic split</label>
+              <div id="cfg-ratio"></div>
+              <details class="inline-help t-caption">
+                <summary>Traffic split help</summary>
+                <p>Enter relative weights for the planned split. For a 2:1 split, enter 2 and 1.</p>
+              </details>
+            </div>
+
+            <div class="field">
+              <label for="cfg-correction">Statistical correction</label>
+              <select id="cfg-correction">
+                <option value="exp" selected>Sequential (O’Brien–Fleming + Bonferroni)</option>
+                <option value="bh">Benjamini&ndash;Hochberg (FDR)</option>
+                <option value="bonferroni">Bonferroni (FWER)</option>
+                <option value="none">None</option>
+              </select>
+              <details class="inline-help t-caption">
+                <summary>Correction methods</summary>
+                <p>Sequential correction divides alpha across treatment arms and segment values. Success metrics also share alpha across the selected success metrics. With dates, the threshold changes with each daily look.</p>
+                <p>Benjamini–Hochberg and Bonferroni adjust p-values for success metrics at a fixed look.</p>
+              </details>
+            </div>
+
+            <div id="cfg-schedule">
+              <div class="field">
+                <label for="cfg-planned">Planned duration (days)</label>
+                <input type="number" id="cfg-planned" min="1" step="1" placeholder="Use CSV date range">
+              </div>
+              <div class="field">
+                <label for="cfg-start">Experiment start date (UTC)</label>
+                <input type="date" id="cfg-start">
+              </div>
+              <div class="field">
+                <label for="cfg-first-look">First analysis day</label>
+                <input type="number" id="cfg-first-look" min="1" value="1" step="1">
+              </div>
+              <details class="inline-help t-caption">
+                <summary>Daily schedule help</summary>
+                <p>Leave the start and duration blank to use the CSV date range. The calculator assumes a daily look from the first analysis day onward, including dates missing from the CSV.</p>
+              </details>
+            </div>
+            <div class="field">
+              <label>Options</label>
+              <label class="toggle">
+                <input type="checkbox" id="cfg-contaminated">
+                <span class="t-caption">
+                  Include units seen in more than one variant (assign by earliest date)
+                </span>
+              </label>
+              <label class="toggle">
+                <input type="checkbox" id="cfg-correction-verdict" checked>
+                <span class="t-caption">
+                  Use statistical correction for verdicts
+                </span>
+              </label>
+            </div>
+          </div>
+
+        </div>
+
+        <div class="cfg-actions">
+          <button type="submit" class="btn-hero">Run analysis</button>
+          <button type="button" class="btn-pill-ghost" id="cfg-reset">Reset to detected</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <div id="config-stale" class="notice notice-err" role="status" hidden>Run analysis again to update results and export.</div>
+  <div id="results-body"></div>
+
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="chart-tip" id="chart-tip" aria-hidden="true"></div>
+
+<!--
+  Classic scripts on purpose, NOT type="module": ES modules are blocked by CORS
+  on file://, which would break opening index.html straight from Finder.
+  Load order matters — each file reads window.AB from the ones before it.
+-->
+<script src="js/stats.js"></script>
+<script src="js/csv.js"></script>
+<script src="js/aggregate.js"></script>
+<script src="js/analyze.js"></script>
+<script src="js/render.js"></script>
+<script src="js/export.js?v=20261214-copy"></script>
+<script src="js/app.js"></script>
+
+</body>
+</html>
